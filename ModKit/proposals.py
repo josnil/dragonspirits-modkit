@@ -13,7 +13,7 @@ def draft(slug,kind,local):
 
 def target(slug,kind,local):
     p,_=read(slug)
-    group='relics' if kind=='collections' else kind
+    group='relics' if kind=='collections' else 'dragons' if kind=='contracts' else kind
     row=next((r for r in p[group] if r['id']==local),None)
     check(row,'请先保存对应条目')
     if group=='relics':check((kind=='collections')==(row['kind']=='收藏'),'加护用 relics，收藏用 collections')
@@ -67,6 +67,7 @@ def api_reference():
         'action':'subject_restore_sp(整数), subject_restore_hp_percent(0.0..1.0), subject_add_buff(属性下标,级数), target_add_debuff(属性下标,级数)',
         'owner / other / user / target / dragon':'hp, mhp, hp_rate, agi, alive?, skills, skill_pool, iv, talent?(游戏编号), item?(游戏编号)',
         'skill':'type 如 :water, category 物理1 魔法2 辅助3, power, sp_cost, id',
+        'contracts':'按龙魂编号提交，contract.code=99。skills 是已使用的技能对象数组，actions 是行动数，sp 是剩余SP。必须返回 true 才能契约。',
         'event':'ds_say(字符串), ds_choose(问题,选项字符串数组) 返回从0起的编号, have_creature?(游戏编号)',
         'map':'data[x,y,层], width, height, disable_dashing',
         'item':'collection_attr_gain = [属性下标或 :all, 增量]',

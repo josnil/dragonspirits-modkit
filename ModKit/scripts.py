@@ -18,6 +18,13 @@ class Hook:
     examples:dict
 
 HOOKS={
+'contracts':Hook('战斗胜利时的契约判定','party, user, foe, skills, actions, sp',
+    '选择自定义契约并填写描述。user 是我方出战者，foe 为最后对手，skills 是已用技能对象数组，actions 是行动次数，sp 为我方剩余 SP。只有 true 通过。请勿修改战斗状态。',
+    {'三招内水系终击':'''# 最后一次使用水系技能，且行动不超过三次。
+actions <= 3 && !skills.empty? && skills.last.type == :water''',
+     '残血且有余力':'''# 生命不超过一半且至少保留 10 SP。
+user.hp_rate <= 0.5 && sp >= 10'''}),
+
 'maps':Hook('地图生成后','map, slot',
     'map 是 RPG::Map。x、y 从 0 开始。改图后重新进入地图才能看到结果。返回值忽略。',
     {'沙地上铺贝壳':'''# 在第 3 行的沙地上放一排贝壳，不覆盖已有装饰。

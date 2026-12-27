@@ -1,5 +1,6 @@
 """Shared authoring, validation and storage for Dragon Spirits. Python 3.10+."""
 import hashlib
+import contracts
 import json
 import os
 import re
@@ -23,7 +24,7 @@ DEFAULTS = {
     'stories': dict(map=1,x=10,y=7,graphic=GRAPHICS[0],trigger='确认',script='说 海风吹过，水面泛起涟漪。'),
     'dragons': dict(desc='来自远海的龙魂。',area='海岸',element='water',art=2,level=8,
                     stats=[100,90,95,120,95,110],skills=[151,163,154,165,166,189,542,335,195,313],talents=[4,5],
-                    stars=1,turns=0,gold=50),
+                    stars=1,contract=contracts.default(),gold=50),
     'skills': dict(desc='造成水系魔法伤害。',element='water',category='魔法',power=120,
                    cost=20,icon=3,animation=178,heal=0,sp=0,buff='无',debuff='无',stages=1),
     'talents': dict(desc='技能威力提高15%。',icon=0,**PASSIVE),
@@ -34,12 +35,12 @@ OPTIONS = {'element':ELEMENTS,'category':['物理','魔法','辅助'],'graphic':
            'trigger':['确认','踩踏'],'buff':['无']+STATS[1:],'debuff':['无']+STATS[1:],'direction':['攻击','防守'],
            'kind':['加护','收藏'],'stat':['全属性']+STATS}
 LIMITS = dict(id=(1,99),x=(0,99),y=(0,99),map=(1,99),art=(1,162),level=(0,20),
-              stars=(1,4),turns=(0,999),gold=(0,99999),power=(0,2000),cost=(0,100),
+              stars=(1,4),gold=(0,99999),power=(0,2000),cost=(0,100),
               icon=(0,719),animation=(0,780),heal=(0,100),sp=(0,100),stages=(1,5),
               percent=(0,300),below=(1,100),rarity=(1,5),price=(0,99999),gain=(1,100))
 LABELS = dict(id='编号',name='名称',x='横坐标 X',y='纵坐标 Y',map='所在地图编号',graphic='事件行走图',
               trigger='触发方式',script='剧情指令',desc='说明',area='分布区域',element='属性',art='外观原型编号',
-              level='野生等级',stats='六维',skills='技能池',talents='天赋',stars='星级',turns='契约行动上限',
+              level='野生等级',stats='六维',skills='技能池',talents='天赋',stars='星级',contract='契约条件',
               gold='掉落金币',category='类别',power='威力',cost='消耗 SP',icon='图标编号',animation='动画编号',
               heal='回复生命 %',sp='回复 SP',buff='强化自身',debuff='弱化对手',stages='强化 / 弱化级数',direction='威力修正',percent='幅度 %',
               below='自身血量不高于 %',kind='遗物类型',rarity='稀有度',price='价格',stat='全队属性',gain='增加值',
@@ -50,7 +51,7 @@ HELP = """地图 20×15 到 100×100，坐标从 0 开始，x,y 是出生点。~
 标记 key｜清除 key｜对战 龙魂编号｜赠送 遗物编号｜传送 地图编号｜返回｜等待 帧数｜停止
 询问和各类若必须用结束收尾，可嵌套。传送、返回会结束本段。标记跟随存档。每行对白建议 24 字内。
 技能池和天赋用整数表示原作编号，用字符串 @1 表示本项目编号 1。技能池前四项出战，天赋按 15/20 级解锁。
-六维按生命、攻击、防御、魔攻、魔防、敏捷排列。技能池固定 10 项，前四项出战。星级 1～4。契约行动上限 0 表示只需获胜，仍受原作限制。
+六维按生命、攻击、防御、魔攻、魔防、敏捷排列。技能池固定 10 项，前四项出战。星级 1～4。contract 按 mod_guide 的 contracts 设置，仍受原作限制。
 天赋和加护按持有者 HP 上限条件修正指定属性技能威力。攻击增加，防守减少。收藏只用 stat 和 gain，在背包内全队生效。
 项目文件名 slug 和槽位 slot 使用后保持不变。各类编号独立，均为 1..99。启用后重启游戏在自由移动时按 F6。"""
 
@@ -102,7 +103,7 @@ def grades(stats,others=()):
 @lru_cache
 def catalog(kind):
     """Read only the byte-string pairs in this game's version of GameData."""
-    table={'skills':'Skills','talents':'Talents','dragons':'Creatures','relics':'HoldItems'}[kind]
+    table={'skills':'Skills','talents':'Talents','dragons':'Creatures','relics':'HoldItems','states':'States'}[kind]
     import io
     stream=io.BytesIO((ROOT/'GameData'/(table+'.rvdatax')).read_bytes())
     def take(n):
@@ -182,14 +183,15 @@ def validate(p):
     for kind in KINDS:
         check(isinstance(p[kind], list),KINDS[kind]+' 需要数组')
         for r in p[kind]:
-            check(type(r) is dict and set(r)==set(record(kind,1)),KINDS[kind]+' 字段有误，请参考模板')
+            check(type(r) is dict and set(r)==set(record(kind,1))|({'rm'} if kind=='maps' and 'rm' in r else set()),KINDS[kind]+' 字段有误，请参考模板')
             for k,v in r.items():
+                if k=="rm":continue
                 label=f"{KINDS[kind]} {r['id']} · {LABELS[k]}"
                 if k in LIMITS:number(v,*LIMITS[k],label)
                 elif k in OPTIONS:
                     options=OPTIONS[k]+(['all'] if k=='element' and kind in ('talents','relics') else [])
                     check(v in options,label+' 可选 '+str(options))
-                elif k not in ('stats','skills','talents','rows'):
+                elif k not in ('stats','skills','talents','rows','contract'):
                     check(isinstance(v,str) and len(v)<=(20000 if k=='script' else 180 if k=='desc' else 36), label+' 太长或类型错误')
                     check(not re.search(r'[\x00-\x09\x0b-\x1f\\]',v) and (k=='script' or '\n' not in v),label+' 不支持控制符或反斜杠')
             check(r['name'].strip() and r['id'] not in ids[kind],KINDS[kind]+' 名称为空或编号重复')
@@ -202,9 +204,13 @@ def validate(p):
     occupied=set()
     for m in p['maps']:
         rows=m['rows']
-        check(type(rows) is list and 15<=len(rows)<=100 and isinstance(rows[0],str)
-              and 20<=len(rows[0])<=100 and all(isinstance(row,str) and len(row)==len(rows[0])
+        check(type(rows) is list and (1 if "rm" in m else 15)<=len(rows)<=100 and isinstance(rows[0],str)
+              and (1 if "rm" in m else 20)<=len(rows[0])<=100 and all(isinstance(row,str) and len(row)==len(rows[0])
               and set(row)<=set(TILES) for row in rows),'地图尺寸或地形字符错误')
+        if 'rm' in m:
+            from rm_import import validate_rm
+            validate_rm(m,ids['maps'])
+            occupied.update((m['id'],e[1],e[2]) for e in m['rm']['events'])
         events=[s for s in p['stories'] if s['map']==m['id']]
         for r in [m]+events:
             x,y=r['x'],r['y']
@@ -233,6 +239,7 @@ def validate(p):
         check(s['map'] in ids['maps'],s['name']+' 所在地图不存在')
         validate_story(s,ids)
     for d in p['dragons']:
+        contracts.validate(d['contract'])
         stats=d['stats']
         check(type(stats) is list and len(stats)==6,'需要六项种族值')
         for n in stats:number(n,1,999,'种族值')
@@ -251,6 +258,7 @@ def read(slug):
     raw=path_for(slug).read_bytes()
     p=json.loads(raw.decode('utf-8-sig'))
     for d in p.get('dragons',[]):
+        d.setdefault('contract',contracts.default(d.pop('turns',0)))
         if 'chance' in d:
             d.pop('chance')
             d.setdefault('stars',2)

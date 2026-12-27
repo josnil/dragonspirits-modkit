@@ -1,6 +1,8 @@
 # coding: utf-8
 # Dragon Spirits / RGSS3. Never evaluate project text. The local Ruby
 # functions are separate from both Mods/ and the MCP project format.
+load "ModKit/contracts.rb"
+load "ModKit/rm_import.rb"
 module DSMods
   STATS = %w[生命 攻击 防御 魔攻 魔防 敏捷]
   TILES = {'.'=>1545, '='=>1606, '+'=>2528, '*'=>3200, '~'=>2048}
@@ -200,7 +202,7 @@ module DSMods
         d.base_skills={}
         pool.each_with_index{|v,i|d.base_skills[i]=v}
         d.capture_chance=100
-        d.capture_pool=r['turns']>0 ? [2,:<=,r['turns']] : [1]
+        d.capture_pool=contract(r,id,p['slug'])
         d.rarity=r['stars'] || 2
         top=(0..5).sort_by{|i|-d.base_params[i]}.first(2)
         d.instance_variable_set(:@ev_gain,{top[0]=>12,top[1]=>8})
@@ -310,7 +312,7 @@ module DSMods
     def build_map(slot,r,stories)
       rows=r['rows']
       w,h=rows.first.size,rows.size
-      raise 'Map size' unless (20..100).include?(w) && (15..100).include?(h)
+      raise 'Map size' unless (1..100).include?(w) && (1..100).include?(h)
       map=RPG::Map.new(w,h)
       map.tileset_id=1
       map.display_name=r['name']
@@ -337,10 +339,12 @@ module DSMods
           end
         end
       end
+      import_rm(map,slot,r['rm'],w,h) if r['rm']
       stories.each do |id,s|
         next unless s['map']==r['id']
         ev=RPG::Event.new(s['x'],s['y'])
         ev.id=s['id']
+        ev.id+=100 while map.events.key?(ev.id)
         ev.name="DSMod_#{id}"
         page=ev.pages.first
         touch=s['trigger']=='踩踏'

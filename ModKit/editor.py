@@ -6,6 +6,7 @@ import tkinter as tk
 import loader
 import bestiary
 import proposals
+import gridtools,contracts
 from code_page import CodePage
 from tkinter import ttk, messagebox, simpledialog
 from project import (ROOT, MODS, KINDS, TILES, LABELS, OPTIONS, LIMITS, STATS,
@@ -207,6 +208,8 @@ class Editor(tk.Tk):
         ttk.Label(heading,text=text,style='Hero.TLabel').pack(side='left',pady=(2,5))
         directions={'home':'勾选启用，保存后重启游戏。自由探索时按 F6 进入。','maps':'左键绘制，右键放置剧情。出生点须在可通行格。','stories':'一行一条指令。用检查剧情格式定位分支或引用问题。','dragons':'六维与天赋会实时预览。星级单独设定，按同星级原作总值参考平衡。','skills':'先选类别，再设威力与消耗。辅助技能需有附加效果。','talents':'天赋按 15、20 级解锁。用方向和属性限定倍率。','relics':'加护需装备，收藏品在背包生效。自制图标优先于原作编号。'}
         ttk.Button(heading,text='使用指引',command=lambda:messagebox.showinfo(text,directions[self.kind]+'\\n\\n更多例子见顶部帮助。',parent=self)).pack(side='right',padx=3)
+        if self.kind=='maps' or item=='home':
+            ttk.Button(heading,text='导入 RM 地图',command=self.import_maps).pack(side='right',padx=4)
         if self.row and item!='home':
             category='collections' if self.row.get('kind')=='收藏' else self.kind
             pending=proposals.draft(self.p['slug'],category,self.row['id']).is_file()
@@ -227,7 +230,15 @@ class Editor(tk.Tk):
         form.columnconfigure(3,weight=1)
         count=0
         for k,v in self.row.items():
-            if k in ('rows','script'):continue
+            if k in ('rows','script','rm'):continue
+            if k=='contract':
+                if count%2:count+=1
+                ttk.Label(form,text='契约条件').grid(row=count//2,column=0,sticky='w',**PADDING)
+                c=self.row[k]
+                self.contract_label=tk.StringVar(value=contracts.NAMES[c['code']]+'  '+' '.join(map(str,c['args'])))
+                ttk.Button(form,textvariable=self.contract_label,command=lambda:contracts.edit(self)).grid(row=count//2,column=1,columnspan=3,sticky='ew',**PADDING)
+                count+=2
+                continue
             long=k in ('desc','stats','skills','talents','area')
             if long and count%2:count+=1
             line,col=count//2,2*(count%2)
@@ -245,11 +256,24 @@ class Editor(tk.Tk):
             count+=2 if long else 1
         if self.kind=='dragons':
             panel=bestiary.preview(self,body)
+            for key in ('skills','talents'):
+                field_ref=self.inputs[key]
+                line=field_ref.grid_info()['row']
+                field_ref.grid_remove()
+                rows=gridtools.choices(self,key)
+                text=tk.StringVar()
+                def refresh_names(*args,w=field_ref,names=rows,t=text):
+                    t.set(' · '.join(names.get(n.strip(),{}).get('name','未知') for n in w.get().split(',')))
+                field_ref.var.trace_add('write',refresh_names)
+                refresh_names()
+                btn=tk.Button(form,textvariable=text,anchor='w',justify='left',relief='flat',bg='white',fg=TEAL,cursor='hand2',command=lambda k=key:self.pick_refs(k))
+                btn.grid(row=line,column=1,columnspan=3,sticky='ew',**PADDING)
+                btn.bind('<Configure>',lambda e:e.widget.configure(wraplength=max(130,e.width-16)))
             body.bind('<Configure>',lambda e:panel.configure(width=min(398,int(e.width*.43))))
         if self.kind=='maps':self.map_form()
         elif self.kind=='stories':self.story_form()
         else:
-            tips={'dragons':'六维顺序为 '+ '、'.join(STATS)+'。技能池填 固定 10 项，前 4 项出战。契约行动上限 0 表示只需获胜。评级按各项排名估算，同分或启用其他项目时可能变化。用英文逗号分隔。原作直接填编号，本项目用 @1 这样的引用。',
+            tips={'dragons':'六维顺序为 '+ '、'.join(STATS)+'。点击技能池或天赋名称可筛选替换。前四招出战。点击契约条件可设置参数。',
                   'skills':'辅助技能威力填 0。回复与强化作用于自身，攻击技能也能附带这些效果。动画 0 表示不播放。',
                   'talents':'攻击提升己方技能威力，防守降低对方技能威力。属性选择 all 时全部生效。血量填 100 时无血量限制。',
                   'relics':'加护需装备，使用威力修正、属性、幅度和血量条件。收藏放入背包即生效，只使用全队属性和增加值。用剧情指令「赠送 编号」发放。'}
@@ -268,16 +292,16 @@ class Editor(tk.Tk):
                 tools=bar(self.main)
                 button(tools,'选择技能及出战顺序',lambda:self.pick_refs('skills'),True)
                 button(tools,'选择天赋',lambda:self.pick_refs('talents'))
-                for k in ('skills','talents'):
-                    if self.p[k]:self.tip(KINDS[k]+'    '+'    '.join('@'+str(r['id'])+' '+r['name'] for r in self.p[k][:6]))
+                pending=proposals.draft(self.p['slug'],'contracts',self.row['id']).is_file()
+                button(tools,'审核契约草稿' if pending else '契约代码',lambda:self.open_code('contracts'),True)
                 self.tip('自绘 PNG 放在 Mods/'+self.p['slug']+'/ 下。战斗图 d_编号.png，卡图 c_编号.png。')
-    def open_code(self):
+    def open_code(self,override=None):
         try:
             self.commit()
             r=self.row
             check(sum(d['id']==r['id'] for d in self.p[self.kind])==1,'请先消除重复编号')
             kind='collections' if self.kind=='relics' and r['kind']=='收藏' else self.kind
-            CodePage(self,self.p['slug'],kind,r)
+            CodePage(self,self.p['slug'],override or kind,r)
         except Exception as e:self.error(e)
     def art_images(self,local):
         folder=path_for(self.p['slug']).with_suffix('')
@@ -408,16 +432,35 @@ class Editor(tk.Tk):
             w.replace('1.0','end-1c','\n'.join(result))
             self.commit()
         self.notice.set('剧情格式和引用检查通过。')
+    def import_maps(self):
+        from tkinter import filedialog
+        import rm_import
+        paths=filedialog.askopenfilenames(parent=self,title='同时选择互相传送的 VX Ace 地图',filetypes=[('VX Ace','Map*.rvdata2')])
+        if not paths:return
+        try:
+            self.commit()
+            maps,notes=rm_import.convert(self.p,paths)
+            validate(dict(self.p,maps=self.p['maps']+maps))
+            report='\n'.join(f"Map{m['rm']['source']} → 本地 {m['id']}，事件 {len(m['rm']['events'])} 个" for m in maps)
+            if notes:report+='\n共 '+str(len(notes))+' 条兼容提示\n'+'\n'.join(notes[:10])
+            if not messagebox.askokcancel('确认导入',report+'\n使用游戏已有图块集，不复制外部素材。请检查出生点、入口和传送。',parent=self):return
+            start=len(self.p['maps'])
+            self.p['maps'].extend(maps)
+            self.refresh('maps:'+str(start))
+            self.notice.set('地图已加入，设置入口并保存。导入事件使用原坐标，可右键查看。')
+        except Exception as e:self.error(e)
+
     def map_form(self):
         controls=bar(self.main)
-        self.brush=tk.StringVar(value='.')
-        for sym,name in TILES.items():
+        imported='rm' in self.row
+        self.brush=tk.StringVar(value='spawn' if imported else '.')
+        for sym,name in ([] if imported else TILES.items()):
             tk.Radiobutton(controls,text=name,value=sym,variable=self.brush,indicatoron=False,
                 bg=COLORS[sym],selectcolor=TEAL if sym in '#~' else 'white',fg='white' if sym in '#~' else INK,activeforeground='white',
                 activebackground=TEAL,relief='flat',padx=7,pady=4).pack(side='left',padx=2)
-        button(controls,'尺寸',self.resize)
+        if not imported:button(controls,'尺寸',self.resize)
         button(controls,'出生点',lambda:self.brush.set('spawn'))
-        self.tip('左键绘制，右键放置剧情。白色编号是事件，红菱形是出生点。深水、礁石、树干和海星不可通行。')
+        self.tip('RM 图层只读，色块仅示意。金色为导入事件，右键查看或在空格添加剧情，左键设出生点。' if imported else '左键绘制，右键放置剧情。白色编号是事件，红菱形是出生点。深水、礁石、树干和海星不可通行。')
         self.canvas=tk.Canvas(self.main,bg='#dce6eb',highlightthickness=0,height=240)
         self.canvas.pack(fill='both',expand=True)
         self.canvas.bind('<Configure>',self.draw)
@@ -443,10 +486,18 @@ class Editor(tk.Tk):
         self.size=z=max(2,min(c.winfo_width()//w,c.winfo_height()//h))
         self.left=(c.winfo_width()-w*z)//2
         c.delete('all')
+        data=None
+        if 'rm' in self.row:
+            import struct,base64
+            data=struct.unpack('<'+str(w*h*4)+'H',base64.b64decode(self.row['rm']['tiles']))
         for y,row in enumerate(rows):
             for x,s in enumerate(row):
                 a,b=self.left+x*z,y*z
-                c.create_rectangle(a,b,a+z,b+z,fill=COLORS[s],outline='#b6b6a4' if z>10 else '',tags=(f'cell{x}_{y}',))
+                c.create_rectangle(a,b,a+z,b+z,fill=(COLORS[s] if not data else list(COLORS.values())[data[y*w+x]%len(COLORS)]),outline='#b6b6a4' if z>10 else '',tags=(f'cell{x}_{y}',))
+        for eid,x,y,_ in self.row.get('rm',{}).get('events',[]):
+            a,b=self.left+x*z,y*z
+            c.create_rectangle(a,b,a+z,b+z,fill='#fbb64e')
+            if z>=12:c.create_text(a+z/2,b+z/2,text=eid)
         for s in self.p['stories']:
             if s['map']!=self.row['id']:continue
             a,b=self.left+s['x']*z,s['y']*z
@@ -464,6 +515,12 @@ class Editor(tk.Tk):
         x,y=self.coords(e)
         rows=self.row['rows']
         if not(0<=x<len(rows[0]) and 0<=y<len(rows)):return
+        for eid,xx,yy,pages in self.row.get('rm',{}).get('events',[]):
+            if (xx,yy)==(x,y):
+                if e.num==3:
+                    text='\n'.join(f'{code}  {args}' for page in pages for code,_,args in page[-1] if code)
+                    messagebox.showinfo('导入事件 '+str(eid),text[:1000] or '空事件',parent=self)
+                return
         if e.num==3:
             for i,s in enumerate(self.p['stories']):
                 if (s['map'],s['x'],s['y'])==(self.row['id'],x,y):
@@ -482,72 +539,7 @@ class Editor(tk.Tk):
             return
         self.draw()
 
-    def pick_refs(self,k):
-        names={'@'+str(r['id']):r['name'] for r in self.p[k]}
-        names.update({str(i):r['name'] for i,r in catalog(k).items()})
-        w=self.inputs[k]
-        chosen=[s.strip() for s in w.get().replace('，',',').split(',') if s.strip()]
-        lo,hi=(10,10) if k=='skills' else (2,2)
-        win=tk.Toplevel(self)
-        win.title('选择'+KINDS[k])
-        win.geometry('680x490')
-        win.transient(self)
-        win.grab_set()
-        ttk.Label(win,text='双击左侧添加，双击右侧移除。'+('前四个技能随身携带。' if k=='skills' else '按 15 级、20 级的顺序解锁。')).pack(pady=12)
-        query=tk.StringVar()
-        line=bar(win)
-        ttk.Label(line,text='  搜索名称或编号').pack(side='left')
-        ttk.Entry(line,textvariable=query).pack(side='left',padx=10,fill='x',expand=True)
-        controls=ttk.Frame(win)
-        controls.pack(side='bottom',pady=10)
-        pane=ttk.Frame(win,padding=8)
-        pane.pack(fill='both',expand=True)
-        def listing():
-            box=tk.Listbox(pane,exportselection=False,activestyle='none',selectbackground=TEAL,bd=0,highlightthickness=0)
-            sb=ttk.Scrollbar(pane,command=box.yview)
-            box.configure(yscrollcommand=sb.set)
-            box.pack(side='left',fill='both',expand=True,padx=4)
-            sb.pack(side='left',fill='y')
-            return box
-        left,right=listing(),listing()
-        available=[]
-        def update(*args):
-            available[:]=[n for n in names if n not in chosen and query.get() in n+names[n]]
-            left.delete(0,'end')
-            right.delete(0,'end')
-            for n in available:left.insert('end',f'  {n}     {names[n]}')
-            for i,n in enumerate(chosen,1):right.insert('end',f"  {i}    {names.get(n,'未知')}    ({n})")
-        def adjust(add):
-            box=left if add else right
-            if not box.curselection():return
-            i=box.curselection()[0]
-            if add:
-                if len(chosen)>=hi:return messagebox.showinfo('已满','请先移除一项。',parent=win)
-                chosen.append(available[i])
-            else:chosen.pop(i)
-            update()
-        def move(step):
-            if not right.curselection():return
-            i=right.curselection()[0]
-            j=i+step
-            if not 0<=j<len(chosen):return
-            chosen[i],chosen[j]=chosen[j],chosen[i]
-            update()
-            right.selection_set(j)
-        def accept():
-            if not lo<=len(chosen)<=hi:return messagebox.showinfo('数量不符',f'请选 {lo}~{hi} 项',parent=win)
-            w.delete(0,'end')
-            w.insert(0,', '.join(chosen))
-            win.destroy()
-        query.trace_add('write',update)
-        left.bind('<Double-1>',lambda e:adjust(True))
-        right.bind('<Double-1>',lambda e:adjust(False))
-        button(controls,'加入',lambda:adjust(True))
-        button(controls,'移除',lambda:adjust(False))
-        button(controls,'上移',lambda:move(-1))
-        button(controls,'下移',lambda:move(1))
-        button(controls,'应用',accept,True)
-        update()
+    def pick_refs(self,k):return gridtools.choose(self,k)
 
     def lookup(self):return bestiary.lookup(self)
     def guide(self):

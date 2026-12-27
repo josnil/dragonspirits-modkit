@@ -1,5 +1,6 @@
 """Text-only native catalog and live MOD card."""
 import math
+from gridtools import Columns
 import tkinter as tk
 from tkinter import ttk
 from project import catalog, grades, STATS, KINDS, path_for
@@ -111,7 +112,7 @@ def lookup(app):
     ttk.Entry(top,textvariable=query).pack(side='left',fill='x',expand=True,padx=6)
     count=ttk.Label(top)
     count.pack(side='right')
-    ttk.Label(win,text='   输入名称、编号、描述或技能名筛选。点列头排序，选中看详情，双击复制编号。').pack(anchor='w')
+    ttk.Label(win,text='   输入名称、编号、描述或技能名筛选。点列头排序及多选筛选，选中看详情，双击复制编号。').pack(anchor='w')
     detail=tk.Text(win,height=6,wrap='word',bg=BG,fg=PAPER,bd=0,padx=14,pady=10,spacing3=4)
     detail.pack(side='bottom',fill='x')
     grid=ttk.Treeview(win,show='headings')
@@ -131,7 +132,7 @@ def lookup(app):
             detail.insert('end',r['name']+'    '+r['desc'])
             if 'skills' in r:detail.insert('end','\n技能表    '+' · '.join(r['skills']))
         detail.config(state='disabled')
-    def refresh(*args,sort='id',rev=False):
+    def refresh(*args):
         k=keys[kind.current()]
         grid.delete(*grid.get_children())
         columns=['id','name']
@@ -147,8 +148,7 @@ def lookup(app):
         columns+=['desc']
         grid.configure(columns=columns)
         for col in columns:
-            grid.heading(col,text=titles[col],command=lambda c=col:refresh(sort=c,rev=not rev if c==sort else False))
-            grid.column(col,width={'name':130,'skills':420,'desc':420}.get(col,60),minwidth=50,stretch=False)
+            grid.column(col,width={'name':130,'skills':420,'desc':420}.get(col,83),minwidth=50,stretch=False)
         rows=[]
         for src in catalog(k).values():
             r=dict(src)
@@ -161,13 +161,11 @@ def lookup(app):
                 r.update(zip('012345',r['stats']))
                 r['skills']='、'.join(r['skills'])
             if all(q in ' '.join(map(str,r.values())).lower() for q in query.get().lower().split()):rows.append(r)
-        def key(r):
-            v=str(r.get(sort,''))
-            return (0,int(v)) if v.isdecimal() else (1,v)
-        for r in sorted(rows,key=key,reverse=rev):
+        visible=cols.apply(k,rows,titles)
+        for r in visible:
             grid.insert('','end',iid=str(r['id']),values=[r.get(c,'') for c in columns])
-        count.config(text=f'{len(rows)} 条')
-        if rows:grid.selection_set(grid.get_children()[0])
+        count.config(text=f'{len(visible)} 条')
+        if visible:grid.selection_set(grid.get_children()[0])
         selected()
     def copy(e):
         if grid.selection():
@@ -177,6 +175,12 @@ def lookup(app):
     grid.bind('<<TreeviewSelect>>',selected)
     grid.bind('<Double-1>',copy)
     for w in [kind,element,stars,cat]:w.bind('<<ComboboxSelected>>',refresh)
+    cols=Columns(grid,refresh)
+    def reset():
+        for w in (element,stars,cat):w.current(0)
+        query.set('')
+        cols.clear()
+    ttk.Button(top,text='全部重置',command=reset).pack(side='right')
     query.trace_add('write',refresh)
     refresh()
     return win

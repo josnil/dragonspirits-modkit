@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 import project as ds
+import contracts,rm_import,base64
 import loader
 import ruby_check
 import scripts
@@ -37,6 +38,26 @@ class Tests(unittest.TestCase):
                 with self.assertRaises(ValueError):ds.validate(bad)
         self.p['maps'][0]['rows'][12]='~'*20
         with self.assertRaisesRegex(ValueError,'无法到达'):ds.validate(self.p)
+
+    def test_contracts(self):
+        d=self.p['dragons'][0]
+        for code in contracts.NAMES:
+            args=[contracts.OPTIONS[k][0] if k in contracts.OPTIONS else (2 if k=='第二状态' else 1) for k in contracts.fields(code)]
+            d['contract']=dict(code=code,args=args,description='测试')
+            self.assertTrue(ds.validate(self.p))
+        for code,args in [(99,[]),(4,[]),(2,['send',3]),(3,['>=',120]),(30,[99,5]),(34,[5])]:
+            with self.assertRaises(ValueError):contracts.validate(dict(code=code,args=args,description=''))
+        self.assertEqual(contracts.default(5)['args'],['<=',5])
+
+    def test_import_guard(self):
+        m=self.p['maps'][0]
+        page=[0,1,'',0,2,0,'',[[201,0,[0,1,10,10,2,0]]]]
+        m['rm']=dict(source=1,tileset=1,tiles=base64.b64encode(bytes(20*15*8)).decode(),events=[[1,4,4,[page]]])
+        ds.validate(self.p)
+        for code,args in [(201,[0,3,10,10,2,0]),(201,[1,1,2,3,2,0]),(355,['raise']),(111,[12,'true'])]:
+            page[-1]=[[code,0,args]]
+            with self.assertRaises(ValueError):ds.validate(self.p)
+        with self.assertRaises(ValueError):rm_import.Reader(b'untrusted').root()
 
     def test_scripts(self):
         with patch.object(scripts,'LOCAL',self.temp.resolve()):
@@ -76,7 +97,7 @@ class Tests(unittest.TestCase):
     def test_stdio(self):
         dest=self.temp/'ModKit'
         dest.mkdir()
-        for src in ['project.py','mcp_server.py','scripts.py','proposals.py']:
+        for src in ['project.py','mcp_server.py','scripts.py','proposals.py','contracts.py','rm_import.py']:
             shutil.copyfile(ds.ROOT/'ModKit'/src,dest/src)
         (self.temp/'GameData').mkdir()
         for name in ('Skills','Talents','Creatures','HoldItems'):
@@ -124,7 +145,10 @@ class Tests(unittest.TestCase):
             self.assertEqual(call('search_game',kind='skills',query='151')['records'][0]['id'],151)
             call('validate_mod',project=self.p)
             initial=call('save_mod',project=self.p)
-            self.assertEqual(len(call('ruby_api')['hooks']),7)
+            self.assertEqual(len(call('ruby_api')['hooks']),8)
+            self.assertIn('contracts',call('mod_guide'))
+            call('propose_code',slug='demo',kind='contracts',local=1,body='actions <= 3')
+            self.assertTrue((dest/'Drafts/demo/contracts_1.txt').is_file())
             params=dict(slug='demo',kind='skills',local=1,body='raise "unreviewed"')
             call('propose_code',True,**params,enabled=True)
             call('propose_code',True,**dict(params,kind='../maps'))
