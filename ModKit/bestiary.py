@@ -51,6 +51,9 @@ def preview(app,parent):
         for ref in get('talents').replace('，',',').split(','):
             ref=ref.strip()
             t=next((r for r in app.p['talents'] if '@'+str(r['id'])==ref),None)
+            if ':' in ref:
+                import library
+                t=library.resolve(app.p,'talents',ref)
             if not t and ref.isdecimal() and len(ref)<6:t=catalog('talents').get(int(ref))
             if t:
                 info.insert('end',t['name']+'   ','name')

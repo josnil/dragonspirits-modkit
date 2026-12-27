@@ -18,6 +18,14 @@ class Hook:
     examples:dict
 
 HOOKS={
+'ai':Hook('敌方战斗 AI','owner, other, usable, turn',
+    '龙魂作为敌方时，返回可用槽位 1～4。usable 是可用序号数组，turn 是本龙第几次行动。nil 交给规则表和原作。',
+    {'低血优先第二招':'owner.hp_rate <= 0.4 && usable.include?(2) ? 2 : nil',
+     '首回合先手':'turn == 1 && usable.include?(1) ? 1 : nil'}),
+'battle':Hook('龙魂战斗事件','event, owner, other, skill, turn',
+    'event 是登场、出招前、出招后、受击后、击败。登场时 other 或 skill 可为 nil。忽略返回值。',
+    {'登场恢复':'if event == "登场"\n  owner.hp = [owner.hp + 10, owner.mhp].min\nend',
+     '每三次回春':'if event == "出招后" && turn % 3 == 0\n  owner.hp = [owner.hp + 20, owner.mhp].min\nend'}),
 'contracts':Hook('战斗胜利时的契约判定','party, user, foe, skills, actions, sp',
     '选择自定义契约并填写描述。user 是我方出战者，foe 为最后对手，skills 是已用技能对象数组，actions 是行动次数，sp 为我方剩余 SP。只有 true 通过。请勿修改战斗状态。',
     {'三招内水系终击':'''# 最后一次使用水系技能，且行动不超过三次。

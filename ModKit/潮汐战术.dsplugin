@@ -1,0 +1,47 @@
+{
+  "slug": "tidal_guard",
+  "version": "1.0.0",
+  "enabled": false,
+  "ai": [
+    {
+      "dragon": 1,
+      "when": "第N次",
+      "threshold": 1,
+      "action": "第1招"
+    },
+    {
+      "dragon": 1,
+      "when": "自身SP≤",
+      "threshold": 25,
+      "action": "最低消耗"
+    },
+    {
+      "dragon": 1,
+      "when": "总是",
+      "threshold": 0,
+      "action": "最高威力"
+    }
+  ],
+  "states": [
+    {
+      "id": 91,
+      "name": "回潮",
+      "duration": 2,
+      "regen": 5,
+      "power": 15
+    }
+  ],
+  "rules": [
+    {
+      "kind": "dragons",
+      "owner": 1,
+      "event": "受击后",
+      "when": "自身生命≤",
+      "threshold": 50,
+      "target": "自己",
+      "effect": "附加状态",
+      "value": 91,
+      "once": "是"
+    }
+  ]
+}

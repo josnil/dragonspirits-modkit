@@ -87,6 +87,11 @@ def choices(app,k):
     rows={str(i):dict(r,source='原作') for i,r in catalog(k).items()}
     for r in app.p[k]:
         rows['@'+str(r['id'])]=dict(r,source='当前 MOD',type=r.get('element',''),sp_cost=r.get('cost',''))
+    import library
+    for dep in library.dependencies(app.p):
+        for r in dep[k]:
+            ref=f"{dep['slug']}:{k}:{r['id']}"
+            rows[ref]=dict(r,source=dep['slug'],type=r.get('element',''),sp_cost=r.get('cost',''))
     return rows
 
 def choose(app,k):

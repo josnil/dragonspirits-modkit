@@ -10,6 +10,7 @@ from pathlib import Path
 
 import project as ds
 import contracts,rm_import,base64
+import combat,library,packages,proposals,zipfile
 import loader
 import updates,io,hashlib
 import ruby_check
@@ -120,10 +121,67 @@ class Tests(unittest.TestCase):
         self.assertTrue(loader.change(False,file))
         self.assertEqual(file.read_bytes(),original)
 
+    def test_combat(self):
+        p=self.p
+        p['ai']=[dict(combat.TEMPLATES['ai'],when='总是',action='第1招')]
+        p['states']=[combat.TEMPLATES['states']]
+        p['rules']=[dict(combat.TEMPLATES['rules'],event='登场',effect='附加状态',value=1)]
+        report=combat.simulate(p,1,1,2)
+        self.assertIn('新技能1',' '.join(report['log']))
+        self.assertIn('附加状态1',' '.join(report['log']))
+        p['plugins']=[dict(slug='test',version='1.0.0',enabled=False,ai=[],states=p['states'],rules=[])]
+        ds.validate(p)
+        p['plugins'][0]['enabled']=True
+        with self.assertRaisesRegex(ValueError,'状态号冲突'):ds.validate(p)
+        p['plugins']=[dict(json.loads((ds.ROOT/'ModKit/潮汐战术.dsplugin').read_bytes()),enabled=True)]
+        ds.validate(p)
+        p['ai'][0].update(when='每N次',threshold=0)
+        with self.assertRaisesRegex(ValueError,'次数'):ds.validate(p)
+
+    def test_dependencies(self):
+        with patch.object(ds,'MODS',self.temp.resolve()/'Mods'):
+            p=dict(self.p,enabled=True)
+            legacy={k:v for k,v in p.items() if k not in library.DEFAULTS}
+            first=ds.save(legacy)
+            self.assertEqual(library.report()['profile'],'Save/DSMods/3_demo')
+            q=copy.deepcopy(p)
+            q.update(slug='a_test',slot=1,dependencies={'demo':'1.0.0'})
+            q['dragons'][0]['skills'][0]='demo:skills:1'
+            q['stories'][0]['script']='若契约 demo:dragons:1\n对战 demo:dragons:1\n赠送 demo:relics:1\n传送 demo:maps:1\n结束'
+            self.assertEqual(library.report(q)['order'],['demo','a_test'])
+            for opts in [dict(dependencies={'demo':'1.0.1'}),dict(dependencies={}),dict(slot=3)]:
+                with self.assertRaises(ValueError):ds.save(dict(q,**opts))
+            ds.save(q)
+            self.assertTrue(any(r['slug']=='a_test' for r in library.refs('demo:skills:1')))
+            for opts in [dict(enabled=False),dict(conflicts=['a_test']),dict(dependencies={'a_test':'1.0.0'})]:
+                with self.assertRaises(ValueError):ds.save(dict(p,**opts),first['revision'])
+            self.assertEqual(ds.read('demo')[1],first['revision'])
+
+    def test_bundles(self):
+        temp=self.temp.resolve()
+        with patch.object(ds,'MODS',temp/'Mods'),patch.object(proposals,'ROOT',temp),patch.object(scripts,'LOCAL',temp/'ModKit/LocalScripts'):
+            ds.save(self.p)
+            scripts.write_local(scripts.script_path('demo','ai',1),'ai','1',True,None)
+            z=temp/'demo.dsmod'
+            packages.export('demo',z,True)
+            with patch.object(ds,'MODS',temp/'NewMods'),patch.object(proposals,'ROOT',temp/'new'):
+                ds.save(ds.blank('occupied',3,'占用'))
+                info=packages.unpack(z)
+                self.assertEqual(info['slot'],1)
+                with self.assertRaises(ValueError):packages.unpack(z,'invalid','',True,1)
+                packages.unpack(z,info['sha256'],'',True,1)
+                self.assertFalse(ds.read('demo')[0]['enabled'])
+                self.assertTrue(proposals.draft('demo','ai',1).exists())
+                self.assertFalse((temp/'new/ModKit/LocalScripts').exists())
+                self.assertTrue(packages.unpack(z)['blocked'])
+                with zipfile.ZipFile(z,'a') as f:f.writestr('../oops','bad')
+                with self.assertRaisesRegex(ValueError,'意外文件'):packages.unpack(z)
+                self.assertFalse((temp/'oops').exists())
+
     def test_stdio(self):
         dest=self.temp/'ModKit'
         dest.mkdir()
-        for src in ['project.py','mcp_server.py','scripts.py','proposals.py','contracts.py','rm_import.py']:
+        for src in ['library.py','combat.py','packages.py','project.py','mcp_server.py','scripts.py','proposals.py','contracts.py','rm_import.py']:
             shutil.copyfile(ds.ROOT/'ModKit'/src,dest/src)
         (self.temp/'GameData').mkdir()
         for name in ('Skills','Talents','Creatures','HoldItems'):
@@ -153,7 +211,8 @@ class Tests(unittest.TestCase):
             request('notifications/initialized')
             self.assertEqual({t['name'] for t in request('tools/list')['tools']},
                              {'mod_guide','list_mods','new_mod','read_mod','search_game',
-                              'validate_mod','save_mod','set_mod_enabled','propose_code','ruby_api','make_relic_icon'})
+                              'check_conflicts','find_references','simulate_battle','analyze_balance','test_mod',
+                              'package_mod','list_packages','preview_package','import_mod','validate_mod','save_mod','set_mod_enabled','propose_code','ruby_api','make_relic_icon'})
             call('extract_image',True,kind='dragons',id=2)
             call('read_mod',True,slug='../Graphics/Battlers/d_2')
             call('read_mod',True,slug='../ModKit/LocalScripts/demo/skills_1')
@@ -171,7 +230,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(call('search_game',kind='skills',query='151')['records'][0]['id'],151)
             call('validate_mod',project=self.p)
             initial=call('save_mod',project=self.p)
-            self.assertEqual(len(call('ruby_api')['hooks']),8)
+            self.assertEqual(len(call('ruby_api')['hooks']),10)
             self.assertIn('contracts',call('mod_guide'))
             call('propose_code',slug='demo',kind='contracts',local=1,body='actions <= 3')
             self.assertTrue((dest/'Drafts/demo/contracts_1.txt').is_file())
@@ -186,6 +245,19 @@ class Tests(unittest.TestCase):
             call('make_relic_icon',True,slug='demo',local=1,rows=['x'],palette={})
             call('save_mod',True,project=self.p)
             call('save_mod',True,project=dict(self.p,slug='overlap'))
+            call('propose_code',slug='demo',kind='ai',local=1,body='usable.first')
+            self.assertTrue(call('test_mod',project=self.p)['valid'])
+            self.assertTrue(call('simulate_battle',project=self.p,first=1,second=1,turns=1)['log'])
+            self.assertTrue(call('analyze_balance',project=self.p)['dragons'])
+            self.assertFalse(call('check_conflicts')['problems'])
+            self.assertTrue(call('find_references',target='demo:skills:1'))
+            pack=call('package_mod',slug='demo')
+            self.assertIn(pack['file'],call('list_packages'))
+            call('preview_package',True,file='../demo.dsmod')
+            meta=call('preview_package',file=pack['file'])
+            self.assertFalse(meta['drafts'])
+            self.assertEqual(meta['assets'],1)
+            call('import_mod',True,**{k:meta[k] for k in ('file','sha256','revision','slot')})
             call('set_mod_enabled',slug='demo',enabled=True,revision=initial['revision'])
             call('save_mod',True,project=self.p,revision=initial['revision'])
             data=call('read_mod',slug='demo')

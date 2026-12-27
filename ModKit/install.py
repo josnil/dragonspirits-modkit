@@ -8,7 +8,7 @@ import time
 import loader
 
 SOURCE=Path(__file__).resolve().parent.parent
-MODULES='updates.py bestiary.py code_page.py contracts.py contracts.rb editor.py gridtools.py loader.py mcp_server.py project.py proposals.py rm_import.py rm_import.rb ruby_check.py runtime.rb scripts.py story.rb test_modkit.py 使用指南.md 澜灯龙美术说明.md check_env.py install.py setup.ps1 runtime.ps1 net.cs'.split()
+MODULES='潮汐战术.dsplugin library.py packages.py extensions.rb studio.py combat.py updates.py bestiary.py code_page.py contracts.py contracts.rb editor.py gridtools.py loader.py mcp_server.py project.py proposals.py rm_import.py rm_import.rb ruby_check.py runtime.rb scripts.py story.rb test_modkit.py 使用指南.md 澜灯龙美术说明.md check_env.py install.py setup.ps1 runtime.ps1 net.cs'.split()
 FILES=['ModKit/'+name for name in MODULES]+['龙魂MOD工坊.cmd','Setup.cmd']
 SAMPLE=['Mods/tidepool.json']+['Mods/tidepool/'+name+'.png' for name in ('c_1','d_1','i_1','i_2')]
 

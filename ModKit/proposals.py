@@ -13,7 +13,7 @@ def draft(slug,kind,local):
 
 def target(slug,kind,local):
     p,_=read(slug)
-    group='relics' if kind=='collections' else 'dragons' if kind=='contracts' else kind
+    group='relics' if kind=='collections' else 'dragons' if kind in ('contracts','battle','ai') else kind
     row=next((r for r in p[group] if r['id']==local),None)
     check(row,'请先保存对应条目')
     if group=='relics':check((kind=='collections')==(row['kind']=='收藏'),'加护用 relics，收藏用 collections')
@@ -71,4 +71,6 @@ def api_reference():
         'event':'ds_say(字符串), ds_choose(问题,选项字符串数组) 返回从0起的编号, have_creature?(游戏编号)',
         'map':'data[x,y,层], width, height, disable_dashing',
         'item':'collection_attr_gain = [属性下标或 :all, 增量]',
-        'DSMods':'gid(slot, 本地编号) 返回游戏编号。属性下标0..5依次体力、攻击、防御、魔攻、魔防、敏捷。'})
+        'ai':'按龙魂编号提交。usable 为从 1 起的合法技能槽数组，turn 从 1 起。可用 owner.sp、owner.skills、owner.skill_can_use(skill)；返回槽号或 nil。',
+        'battle':'按龙魂编号提交。event 为字符串，登场时 skill 为 nil，other 可能为空。修改生命时保留至少 1 HP。',
+        'DSMods':'resolve("tidepool:skills:1") 解析已加载项目的命名空间引用。gid(slot, 本地编号) 返回游戏编号。属性下标0..5依次体力、攻击、防御、魔攻、魔防、敏捷。'})

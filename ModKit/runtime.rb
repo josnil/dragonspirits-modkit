@@ -69,6 +69,7 @@ module DSMods
       1000 + slot*100 + local
     end
     def ref(slot,v)
+      return resolve(v) if v.is_a?(String) && v.include?(':')
       v.is_a?(Integer) ? v : gid(slot,v[1..-1].to_i)
     end
 
@@ -110,10 +111,8 @@ module DSMods
       @icon_atlas=nil
       @maps,@stories,@art,@talents,@equips,@projects={},{},{},{},{},{}
       @profile=nil
-      Dir.glob('Mods/*.json').sort.each do |path|
+      load_order.each do |path,p|
         begin
-          p=Reader.new(path).parse
-          next unless p['enabled']==true
           slot=p.fetch('slot')
           raise 'Slot conflict' unless (1..80).include?(slot) && !@projects.key?(slot)
           raise 'Invalid slug' unless p['slug'] =~ /\A[a-z][a-z0-9_]{0,31}\z/ && File.basename(path,'.json')==p['slug']
@@ -123,8 +122,10 @@ module DSMods
         rescue StandardError => e
           log("ERROR #{path} #{e.inspect} #{e.backtrace.first(4).join(' ')}")
           msgbox("MOD 加载失败 #{path}\n#{e.message}\n详见 Mods/runtime.log")
+          exit
         end
       end
+      index_combat
       return if @projects.empty?
       names=@projects.keys.sort.map{|k| "#{k}_#{@projects[k]['slug']}"}.join('-')
       @profile='Save/DSMods/'+(names.size>100 ? Zlib.crc32(names).to_s : names)
@@ -141,6 +142,7 @@ module DSMods
           staged[kind][id]=r
           key=kind=='relics' && r['kind']=='收藏' ? 'collections' : kind
           register_local(p['slug'],key,id,r['id'])
+          %w[ai battle].each{|k|register_local(p['slug'],k,id,r['id'])} if kind=='dragons'
         end
       end
       if p['entry']!=0
@@ -454,6 +456,8 @@ class Game_Creature
     power,color=ds_power(skill,user,recur)
     if DSMods.profile
       multiplier=DSMods.factor(user,skill,'攻击',self)*DSMods.factor(self,skill,'防守',user)
+      scene=SceneManager.scene
+      multiplier*=scene.ds_mod_power(user) if scene.respond_to?(:ds_mod_power)
       power*=multiplier unless multiplier==1.0
     end
     [power,color]
@@ -494,3 +498,4 @@ end
 class Game_Map
   include DSModMapSource
 end
+load 'ModKit/extensions.rb'

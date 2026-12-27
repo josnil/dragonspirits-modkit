@@ -11,7 +11,9 @@ import time
 from pathlib import Path
 from functools import lru_cache
 
-VERSION = '1.5.0'
+import copy
+import library
+VERSION = '2.0.0'
 ROOT = Path(__file__).resolve().parent.parent
 MODS = ROOT / 'Mods'
 KINDS = dict(maps='地图', stories='剧情', dragons='龙魂', skills='技能', talents='天赋', relics='遗物')
@@ -67,7 +69,7 @@ def path_for(slug):
     check(isinstance(slug,str) and re.fullmatch('[a-z][a-z0-9_]{0,31}',slug)
           and not re.fullmatch('con|prn|aux|nul|com[0-9]|lpt[0-9]',slug), '项目代号请用小写字母开头，含字母、数字、下划线，最长 32 位')
     dest=MODS/(slug+'.json')
-    check(not dest.is_symlink() and dest.resolve().parent==MODS.resolve(), '禁止链接路径')
+    check(MODS.resolve()==MODS and not dest.is_symlink() and dest.resolve().parent==MODS.resolve(), '禁止链接路径')
     return dest
 
 def record(kind,i):
@@ -75,7 +77,7 @@ def record(kind,i):
 
 def blank(slug,slot,title):
     path_for(slug)
-    p=dict(slug=slug,slot=slot,title=title,enabled=False,entry=1,**{k:[] for k in KINDS})
+    p=dict(**copy.deepcopy(library.DEFAULTS),slug=slug,slot=slot,title=title,enabled=False,entry=1,**{k:[] for k in KINDS})
     p['maps'].append(record('maps',1))
     p['stories'].append(dict(record('stories',1), name='归途',x=10,y=13,graphic='!$arrow',script='返回'))
     return p
@@ -143,7 +145,7 @@ def catalog(kind):
         data[i]=info
     return data
 
-def validate_story(s, ids):
+def validate_story(s, ids, deps=()):
     stack=[]
     lines=s['script'].splitlines()
     check(0<len(lines)<=256 and s['script'].strip(),'剧情为空或超过 256 行')
@@ -159,7 +161,7 @@ def validate_story(s, ids):
             check(re.fullmatch(r'\w{1,32}',arg),label+' 需要标记名')
         elif op in ('传送','对战','若契约','赠送'):
             table={'传送':'maps','赠送':'relics'}.get(op,'dragons')
-            check(arg.isdecimal() and int(arg) in ids[table],label+' 引用了不存在的'+KINDS[table])
+            check(library.external(arg,table,deps) or (arg.isdecimal() and int(arg) in ids[table]),label+' 引用了不存在的'+KINDS[table])
         elif op=='等待':
             check(arg.isdecimal() and 1<=int(arg)<=600,label+' 等待 1~600 帧')
         else:
@@ -173,8 +175,9 @@ def validate_story(s, ids):
     if stack:raise ValueError(f"剧情 {s['id']} 第 {stack[-1][0]} 行缺少结束")
 
 def validate(p):
-    check(type(p) is dict and set(p)==set(KINDS)|{'slug','slot','title','enabled','entry'},'项目字段不完整或有未知字段')
+    check(type(p) is dict and set(p)-set(library.DEFAULTS)==set(KINDS)|{'slug','slot','title','enabled','entry'},'项目字段不完整或有未知字段')
     path_for(p['slug'])
+    library.meta(p)
     number(p['slot'],1,80,'项目槽位')
     number(p['entry'],0,99,'入口')
     check(type(p['enabled']) is bool,'enabled 必须是布尔值')
@@ -238,7 +241,7 @@ def validate(p):
                   f"{m['name']} 的出生点无法到达剧情「{s['name']}」")
     for s in p['stories']:
         check(s['map'] in ids['maps'],s['name']+' 所在地图不存在')
-        validate_story(s,ids)
+        validate_story(s,ids,p.get('dependencies',{}))
     for d in p['dragons']:
         contracts.validate(d['contract'])
         stats=d['stats']
@@ -248,16 +251,17 @@ def validate(p):
             refs=d[kind]
             check(type(refs) is list and lo<=len(refs)<=hi and len(set(refs))==len(refs),f'{KINDS[kind]}需 {lo}~{hi} 个不同编号')
             for ref in refs:
-                check((type(ref) is int and ref in catalog(kind)) or
+                check(library.external(ref,kind,p.get('dependencies',{})) or (type(ref) is int and ref in catalog(kind)) or
                       (isinstance(ref,str) and re.fullmatch('@[1-9][0-9]?',ref) and int(ref[1:]) in ids[kind]),
                       f"{d['name']} 引用了无效{KINDS[kind]} {ref}")
         for folder,prefix in [('Battlers','d_'),('System/DragonCards','c_')]:
             check(any((ROOT/'Graphics'/folder/(prefix+str(d['art'])+ext)).is_file() for ext in ['.rvdata2','.png']),'缺少外观原型 '+str(d['art']))
+    import combat
+    combat.validate(p,ids)
     return True
 
-def read(slug):
-    raw=path_for(slug).read_bytes()
-    p=json.loads(raw.decode('utf-8-sig'))
+def normalize(p):
+    for k,v in library.DEFAULTS.items():p.setdefault(k,copy.deepcopy(v))
     for d in p.get('dragons',[]):
         d.setdefault('contract',contracts.default(d.pop('turns',0)))
         if 'chance' in d:
@@ -266,6 +270,12 @@ def read(slug):
             pool=d['skills']
             for n in record('dragons',1)['skills']:
                 if len(pool)<10 and n not in pool:pool.append(n)
+    return p
+
+def read(slug):
+    raw=path_for(slug).read_bytes()
+    p=normalize(json.loads(raw.decode('utf-8-sig')))
+    check(p['slug']==slug,'文件名与命名空间不一致')
     return p,hashlib.sha256(raw).hexdigest()
 
 def projects():
@@ -273,7 +283,7 @@ def projects():
     for f in sorted(MODS.glob('*.json')):
         try:
             p,rev=read(f.stem)
-            result.append(dict(slug=f.stem,title=p['title'],slot=p['slot'],enabled=p['enabled'],revision=rev))
+            result.append(dict(slug=f.stem,version=p['version'],dependencies=p['dependencies'],conflicts=p['conflicts'],title=p['title'],slot=p['slot'],enabled=p['enabled'],revision=rev))
         except Exception as e: result.append(dict(slug=f.stem,error=str(e)))
     return result
 
@@ -282,6 +292,7 @@ def save(p,revision=''):
     MODS.mkdir(exist_ok=True)
     dest=path_for(p['slug'])
     check(all(it.get('slot')!=p['slot'] or it['slug']==p['slug'] for it in projects()),'该槽位已被其他项目使用')
+    library.guard(p)
     contents=(json.dumps(p,ensure_ascii=False,indent=2)+'\n').encode()
     with tempfile.NamedTemporaryFile(dir=MODS,delete=False) as f:
         tmp=Path(f.name)

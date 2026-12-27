@@ -7,7 +7,7 @@ import loader
 import updates
 import bestiary
 import proposals
-import gridtools,contracts
+import gridtools,contracts,studio
 from code_page import CodePage
 from tkinter import ttk, messagebox, simpledialog
 from project import (ROOT, MODS, KINDS, TILES, LABELS, OPTIONS, LIMITS, STATS,
@@ -39,7 +39,7 @@ def field(parent,text='',width=18):
 class Editor(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title('龙魂 MOD 工坊')
+        self.title('龙魂 MOD 工坊    v2.0.0')
         self.geometry('%dx%d'%(min(1220,self.winfo_screenwidth()-40),min(830,self.winfo_screenheight()-85)))
         self.minsize(930,630)
         self.configure(bg=PAPER)
@@ -77,6 +77,7 @@ class Editor(tk.Tk):
         button(top,'＋ 新增',self.add,True)
         button(top,'复制',lambda:self.add(True))
         button(top,'移除',self.remove)
+        studio.toolbar(self,side)
         self.updates=updates.Updates(self,side)
         self.tree=ttk.Treeview(side,show='tree',selectmode='browse')
         self.tree.column('#0',width=180,minwidth=120)
@@ -103,11 +104,18 @@ class Editor(tk.Tk):
         self.selector['values']=self.slugs
     def setup(self,p,revision):
         self.p,self.rev=p,revision
+        self.past,self.future,self.last_auto=[copy.deepcopy(p)],[],None
         self.before=copy.deepcopy(p) if revision else None
         self.selector.set(p['slug'])
         self.current=None
         self.refresh('home')
         self.notice.set('编辑后按 Ctrl+S 保存。启用项目后重启游戏，在自由探索时按 F6。')
+        if studio.recovery_path(self).exists():
+            try:
+                data=json.loads(studio.recovery_path(self).read_bytes())
+                if data['revision']==revision and data['project']!=p:
+                    self.notice.set('检测到未保存的编辑。请在「创作工具 → 恢复自动暂存」查看。')
+            except (ValueError,KeyError,OSError):pass
     def open_project(self,slug):
         try:self.setup(*read(slug))
         except Exception as e:self.error(e)
@@ -151,6 +159,7 @@ class Editor(tk.Tk):
             result=save(self.p,self.rev)
             self.rev=result['revision']
             self.before=copy.deepcopy(self.p)
+            self.last_auto=None
             self.list_projects()
             self.notice.set('已校验并保存到 Mods/'+self.p['slug']+'.json   ·   '+('已启用，重启游戏后按 F6' if self.p['enabled'] else '尚未启用，可在项目设置中勾选'))
             return True
@@ -159,6 +168,7 @@ class Editor(tk.Tk):
             return False
 
     def refresh(self,item):
+        studio.mark(self)
         self.tree.delete(*self.tree.get_children())
         self.tree.insert('','end',iid='home',text='项目设置')
         for k,title in KINDS.items():
@@ -210,6 +220,8 @@ class Editor(tk.Tk):
         ttk.Label(heading,text=text,style='Hero.TLabel').pack(side='left',pady=(2,5))
         directions={'home':'勾选启用，保存后重启游戏。自由探索时按 F6 进入。','maps':'左键绘制，右键放置剧情。出生点须在可通行格。','stories':'一行一条指令。用检查剧情格式定位分支或引用问题。','dragons':'六维与天赋会实时预览。星级单独设定，按同星级原作总值参考平衡。','skills':'先选类别，再设威力与消耗。辅助技能需有附加效果。','talents':'天赋按 15、20 级解锁。用方向和属性限定倍率。','relics':'加护需装备，收藏品在背包生效。自制图标优先于原作编号。'}
         ttk.Button(heading,text='使用指引',command=lambda:messagebox.showinfo(text,directions[self.kind]+'\\n\\n更多例子见顶部帮助。',parent=self)).pack(side='right',padx=3)
+        if self.kind in ('skills','talents','relics') and self.row:
+            studio.btn(heading,'战斗事件',lambda:studio.designer(self,'rules'))
         if self.kind=='maps' or item=='home':
             ttk.Button(heading,text='导入 RM 地图',command=self.import_maps).pack(side='right',padx=4)
         if self.row and item!='home':
@@ -296,6 +308,11 @@ class Editor(tk.Tk):
                 button(tools,'选择天赋',lambda:self.pick_refs('talents'))
                 pending=proposals.draft(self.p['slug'],'contracts',self.row['id']).is_file()
                 button(tools,'审核契约草稿' if pending else '契约代码',lambda:self.open_code('contracts'),True)
+                tools=bar(self.main)
+                studio.btn(tools,'战斗 AI',lambda:studio.designer(self,'ai'),True)
+                for key,label in [('ai','AI 代码'),('battle','事件代码')]:
+                    pending=proposals.draft(self.p['slug'],key,self.row['id']).is_file()
+                    button(tools,('待审 · ' if pending else '')+label,lambda k=key:self.open_code(k))
                 self.tip('自绘 PNG 放在 Mods/'+self.p['slug']+'/ 下。战斗图 d_编号.png，卡图 c_编号.png。')
     def open_code(self,override=None):
         try:
@@ -333,6 +350,12 @@ class Editor(tk.Tk):
         ttk.Label(self.main,text=text,style='Tip.TLabel',wraplength=max(600,self.winfo_width()-320),justify='left').pack(anchor='w',pady=7)
     def home(self):
         self.tip(f"项目代号    {self.p['slug']}          槽位    {self.p['slot']}          文件    Mods/{self.p['slug']}.json")
+        line=bar(self.main)
+        studio.btn(line,'版本与依赖   v'+self.p['version'],lambda:studio.metadata(self))
+        studio.btn(line,'战斗 AI',lambda:studio.designer(self,'ai'),True)
+        studio.btn(line,'战斗事件',lambda:studio.designer(self,'rules'))
+        studio.btn(line,'自定义状态',lambda:studio.designer(self,'states'))
+        studio.btn(line,'战斗插件',lambda:studio.plugins(self))
         line=bar(self.main)
         for k,label in [('title','显示名称'),('entry','入口地图编号')]:
             ttk.Label(line,text=label).pack(side='left',padx=6)
@@ -385,13 +408,14 @@ class Editor(tk.Tk):
                 if type(original) is int:v=int(v)
                 if type(original) is list:
                     parts=[s.strip() for s in v.replace('，',',').split(',') if s.strip()]
-                    v=[s if s.startswith('@') else int(s) for s in parts]
+                    v=[s if s.startswith('@') or ':' in s else int(s) for s in parts]
             except ValueError:raise ValueError(LABELS.get(k,k)+' 请填整数或用逗号分隔的编号')
             temp[k]=v
         if 'id' in temp:
             check(1<=temp['id']<=99,'编号范围为 1~99')
             self.tree.item(self.current,text=f"{temp['id']:02}   {temp['name']}")
         self.row.update(temp)
+        studio.mark(self)
     def story_form(self):
         tools=bar(self.main)
         actions=bar(self.main)
@@ -406,6 +430,7 @@ class Editor(tk.Tk):
             w.focus_set()
         for name,text in [('对白','说 '),('选择','询问 要继续吗？\n说 好。\n否则\n停止\n结束'),('野战','对战 1\n若胜利\n说 胜利了！\n结束'),('一次奖励','若标记 已领取\n停止\n结束\n赠送 1\n标记 已领取'),('契约条件','若契约 1\n说 你们已经相遇。\n结束'),('传送','传送 1'),('返回','返回')]:
             button(tools,name,lambda t=text:insert(t))
+        studio.btn(tools,'流程图',lambda:studio.flow(self),True)
         button(tools,'语法',lambda:messagebox.showinfo('剧情语法',HELP,parent=self))
     def check_story(self,indent=False):
         import re
@@ -413,7 +438,7 @@ class Editor(tk.Tk):
         w.tag_remove('invalid','1.0','end')
         try:
             self.commit()
-            validate_story(self.row,{k:{r['id'] for r in self.p[k]} for k in KINDS})
+            validate_story(self.row,{k:{r['id'] for r in self.p[k]} for k in KINDS},self.p.get('dependencies',{}))
         except ValueError as e:
             m=re.search(r'第 (\d+) 行',str(e))
             if m:
@@ -462,6 +487,14 @@ class Editor(tk.Tk):
                 activebackground=TEAL,relief='flat',padx=7,pady=4).pack(side='left',padx=2)
         if not imported:button(controls,'尺寸',self.resize)
         button(controls,'出生点',lambda:self.brush.set('spawn'))
+        if not imported:
+            tools=bar(self.main)
+            self.paint_mode=tk.StringVar(value='画笔')
+            self.corner=None
+            self.paint_mode.trace_add('write',lambda *args:setattr(self,'corner',None))
+            for mode in ['画笔','填充','吸管','矩形','复制区域','粘贴区域']:
+                ttk.Radiobutton(tools,text=mode,variable=self.paint_mode,value=mode).pack(side='left',padx=4)
+            ttk.Label(tools,text='矩形和复制请点两个对角格。').pack(side='left')
         self.tip('RM 图层只读，色块仅示意。金色为导入事件，右键查看或在空格添加剧情，左键设出生点。' if imported else '左键绘制，右键放置剧情。白色编号是事件，红菱形是出生点。深水、礁石、树干和海星不可通行。')
         self.canvas=tk.Canvas(self.main,bg='#dce6eb',highlightthickness=0,height=240)
         self.canvas.pack(fill='both',expand=True)
@@ -529,6 +562,9 @@ class Editor(tk.Tk):
                     self.tree.selection_set(f'stories:{i}')
                     return
             return self.add(position=(x,y))
+        if e.num!=3 and 'rm' not in self.row and self.brush.get()!='spawn' and self.paint_mode.get()!='画笔':
+            if e.num==1:studio.run(self,lambda:studio.paint(self,e))
+            return
         if self.brush.get()=='spawn':
             for key,n in [('x',x),('y',y)]:
                 w=self.inputs[key]
@@ -580,7 +616,7 @@ class Editor(tk.Tk):
         bottom=bar(win)
         button(bottom,'复制配置',lambda:paste(config),True)
         button(bottom,'复制创作提示词',lambda:paste('请调用 dragonspirits 的 mod_guide、list_mods 和 read_mod，参考 '+self.p['slug']+'，新建独立 MOD。先校验，保存为未启用项目，保留原文件。我的需求是：'))
-        ttk.Label(win,text='支持提交待审代码和绘制遗物图标，不读取图片或本地 Ruby。模型保存后，请重新选择项目查看修改。',wraplength=650).pack(anchor='w',padx=14,pady=8)
+        ttk.Label(win,text='支持依赖检查、对练、自测、分发包、待审代码和原创遗物图标。模型保存后，请重新选择项目查看修改。',wraplength=650).pack(anchor='w',padx=14,pady=8)
 
 if __name__=='__main__':
     Editor().mainloop()

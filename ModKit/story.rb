@@ -125,7 +125,7 @@ class Game_Interpreter
         result=active && case op
         when '询问' then ds_choose(arg,['是','否'])==0
         when '若标记' then flags[key]
-        when '若契约' then have_creature?(DSMods.gid(slot,arg.to_i))
+        when '若契约' then have_creature?(DSMods.gid(*DSMods.address(slot,arg)))
         when '若胜利' then won
         end
         stack << [active,result]
@@ -142,14 +142,14 @@ class Game_Interpreter
         when '清除' then flags.delete(key)
         when '停止' then break
         when '等待' then wait(arg.to_i)
-        when '对战' then won=ds_battle(DSMods.gid(slot,arg.to_i))
+        when '对战' then won=ds_battle(DSMods.gid(*DSMods.address(slot,arg)))
         when '赠送'
-          rid=DSMods.gid(slot,arg.to_i)
+          rid=DSMods.gid(*DSMods.address(slot,arg))
           item=$data_holditems[rid] || $data_items[rid]
           $game_party.gain_item(item,1)
           ds_say("获得了「#{item.name}」。")
         when '传送'
-          ds_enter(slot,arg.to_i)
+          ds_enter(*DSMods.address(slot,arg))
           break
         when '返回'
           ds_return

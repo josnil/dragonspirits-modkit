@@ -1,7 +1,7 @@
 """Dragon Spirits tools over MCP stdio. No network, subprocess or code execution."""
 import json
 import sys
-import proposals
+import proposals,library,packages,combat
 import contracts
 from project import (VERSION, KINDS, HELP, LABELS, LIMITS, TILES, OPTIONS, blank, catalog,
                      check, projects, read, record, save, validate)
@@ -30,9 +30,20 @@ tool('save_mod','保存完整项目，新建不传 revision；修改必须传 re
 tool('set_mod_enabled','切换启用状态。修改需提供最新 revision。会切换 MOD 存档目录。',
      {'slug':SLUG,'revision':STR,'enabled':{'type':'boolean'}},['slug','revision','enabled'],True)
 
-tool('ruby_api','获取七种回调、参数、返回值、可用方法和示例。')
+tool('ruby_api','获取全部回调、参数、返回值、可用方法和示例。')
 tool('propose_code','提交 Ruby 函数体草稿，替换该条旧草稿，用户审核后才可启用。',{'slug':SLUG,'kind':{'type':'string','enum':list(proposals.HOOKS)},'local':INT,'body':STR},['slug','kind','local','body'],True)
 tool('make_relic_icon','原创像素图标，覆盖前备份。palette 如 {"a":"#FFAA22"}，rows 为12或24行等宽方阵，点号透明。',{'slug':SLUG,'local':INT,'palette':{'type':'object','additionalProperties':STR},'rows':{'type':'array','items':STR}},['slug','local','palette','rows'],True)
+
+tool('check_conflicts','检查本地项目或模拟保存项目后的冲突、依赖顺序及存档目录。',{'project':PROJECT})
+tool('find_references','查询已安装项目中对 slug:skills:1 等条目的引用。',{'target':STR},['target'])
+tool('simulate_battle','近似模拟项目中两只龙魂的对战，不执行 Ruby。',{'project':PROJECT,'first':INT,'second':INT,'turns':INT},['project','first','second'])
+tool('analyze_balance','比较龙魂与同星级原作龙魂的能力总值中位数。',{'project':PROJECT},['project'])
+tool('test_mod','校验项目、检查冲突并对每只龙魂执行四轮镜像对练。',{'project':PROJECT},['project'])
+tool('package_mod','导出项目与项目自绘图到 ModKit/Packages，不含代码。',{'slug':SLUG},['slug'],True)
+tool('list_packages','列出 ModKit/Packages 中的 .dsmod 文件名。')
+tool('preview_package','导入前检查包内容、冲突和目标槽位。',{'file':STR},['file'])
+tool('import_mod','仅经用户要求，传预览所得 file、sha256、slot 和 revision。新包默认关闭，代码仅入待审区。',
+     {'file':STR,'sha256':STR,'slot':INT,'revision':STR},['file','sha256','slot','revision'],True)
 
 def invoke(name,args):
     spec=next((t['inputSchema'] for t in TOOLS if t['name']==name),None)
@@ -41,11 +52,24 @@ def invoke(name,args):
         field=spec['properties'][k]
         check(type(v)=={'integer':int,'string':str,'object':dict,'boolean':bool,'array':list}[field['type']],k+' 类型有误')
         check('enum' not in field or v in field['enum'], k+' 超出选项')
+    if name=='check_conflicts':return library.report(args.get('project'))
+    if name=='find_references':return library.refs(**args)
+    if name=='simulate_battle':return combat.simulate(**args)
+    if name in ('analyze_balance','test_mod'):return combat.analyze(args['project'],name=='test_mod')
+    if name=='package_mod':return packages.export(**args)
+    if name=='list_packages':return sorted(f.name for f in packages.inbox().glob('*.dsmod') if f.is_file())
+    if name in ('preview_package','import_mod'):
+        path=packages.inbox(args['file'])
+        return dict(file=path.name,**packages.unpack(path,apply=name=='import_mod',**{k:v for k,v in args.items() if k!='file'}))
     if name=='ruby_api':return proposals.api_reference()
     if name=='propose_code':return proposals.propose_code(**args)
     if name=='make_relic_icon':return proposals.make_icon(**args)
     if name=='mod_guide':
-        return dict(guide=HELP,contracts=contracts.guide(),templates={k:record(k,1) for k in KINDS},fields=LABELS,
+        return dict(guide=HELP,management=library.DEFAULTS,
+                    namespace='slug 为固定命名空间。version 为三段数字。dependencies 如 {"tidepool":"1.0.0"} 指最低版本，conflicts 填互斥 slug。可引用 tidepool:skills:1、tidepool:talents:1，剧情对战或若契约用 tidepool:dragons:1，赠送用 relics，传送用 maps。使用 check_conflicts。',
+                    combat=dict(templates=combat.TEMPLATES,options=combat.OPTIONS,limits=combat.LIMITS,notes=combat.NOTE,
+                                plugin=dict(slug='ocean',version='1.0.0',enabled=False,rules=[],states=[],ai=[]),
+                                usage='ai、rules、states 是项目顶层数组，也可封装为 plugins 数组内的插件。绑定本项目编号。用 simulate_battle、test_mod 验证。AI 或战斗事件 Ruby 用 ai 或 battle 按龙魂编号提交。'),contracts=contracts.guide(),templates={k:record(k,1) for k in KINDS},fields=LABELS,
                     options=OPTIONS,ranges=LIMITS,tiles=TILES,notes='天赋与加护的 element 也可填 all。使用 new_mod 创建模板，再校验、保存。用 ruby_api 查看函数，propose_code 提交待审草稿，make_relic_icon 生成原创遗物图标。不能读取图片或已启用代码。')
     if name=='list_mods':return projects()
     if name=='new_mod':
@@ -71,7 +95,7 @@ def invoke(name,args):
         p=args['project']
         validate(p)
         check(not any(it.get('slot')==p['slot'] and it['slug']!=p['slug'] for it in projects()),'槽位冲突')
-        return dict(valid=True,counts={k:len(p[k]) for k in KINDS})
+        return dict(valid=True,diagnostics=library.report(p),counts={k:len(p[k]) for k in KINDS})
     if name=='save_mod':return save(args['project'],args.get('revision',''))
     if name=='set_mod_enabled':
         p,_=read(args['slug'])
