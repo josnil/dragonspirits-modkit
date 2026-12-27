@@ -6,10 +6,15 @@
 
 ## 安装与试玩
 
-1. 关闭游戏并备份存档。安装带 tkinter 的 Windows Python 3.10 或更高版本，确保 python.exe 和 pythonw.exe 可用。
-2. 从 [Releases](https://github.com/josnil/dragonspirits-modkit/releases) 下载工坊 ZIP，把 ModKit、Mods 和启动文件复制到含 Game.exe 的游戏目录。升级前备份自制项目，已编辑回潮屿的用户请保留自己的 Mods。
-3. 双击「龙魂MOD工坊.cmd」，在「项目设置」点「重新安装接口」。也可在游戏目录运行 `python -B ModKit/loader.py install`。此操作会在 neoui/epatch/loader.rb 末尾添加加载段。
-4. 重启游戏，在有自己队伍且可自由移动时按 F6 进入示例「回潮屿」。启用 MOD 后使用独立存档目录，原作全局设置仍共享。卸载请退出游戏，在项目设置点「卸载接口」。
+1. 退出游戏和工坊，备份自己的 MOD 与存档。从 [Releases](https://github.com/josnil/dragonspirits-modkit/releases) 下载 DragonSpirits-ModKit-1.4.0.zip，完整解压到一个独立目录。
+2. 双击 **Setup.cmd**，确认 Steam 游戏路径或选择含 Game.exe 的游戏目录。安装器会检查文件和权限、配置运行环境、安装游戏接口并打开工坊。升级时会保留已有项目和素材。
+3. 以后用游戏目录里的「龙魂MOD工坊.cmd」启动。重启游戏，在有自己队伍且可自由移动时按 F6。启用 MOD 后存档目录独立，全局设置仍共享。卸载游戏接口请先退出游戏，再在项目设置中操作。
+
+## 1.4.0 自动环境配置
+
+- 适用 Windows 10/11，使用系统自带的 Windows PowerShell 5.1。无需提前安装 Python。
+- 先检测本机 Python 3.10+、pythonw 和 Tk。通过后不联网。需要补装时，并行测速 Python 官网、清华镜像、华为云和 npmmirror，优先下载最快的来源，失败自动切换。
+- 下载包按 [Python 官方发布索引](https://www.python.org/ftp/python/index-windows.json) 的固定 SHA-256 校验。专用环境仅供当前用户使用，不改系统 PATH。离线安装和修复见使用指南。
 
 ## 1.3.0 更新
 

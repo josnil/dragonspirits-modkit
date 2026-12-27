@@ -1,3 +1,8 @@
 @echo off
-cd /d "%~dp0"
-start "" pythonw.exe -B "ModKit\editor.py"
+setlocal
+pushd "%~dp0" || exit /b 1
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "ModKit\setup.ps1"
+set "rc=%errorlevel%"
+popd
+if not "%rc%"=="0" pause
+exit /b %rc%
