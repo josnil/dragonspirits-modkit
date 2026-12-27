@@ -1,0 +1,7 @@
+ModKit/LocalScripts/
+ModKit/Drafts/
+**/__pycache__/
+Mods/backups/
+Mods/*.log
+Save/
+.codex/
