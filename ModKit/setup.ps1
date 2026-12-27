@@ -46,7 +46,7 @@ try {
     foreach($dir in @($GameDir,(Join-Path $GameDir 'ModKit'),(Join-Path $GameDir 'Mods'))) {
         if (Test-Path -LiteralPath $dir) {
             $probe=Join-Path $dir ([guid]::NewGuid().ToString()+'.tmp')
-            try {[IO.FileStream]::new($probe,'CreateNew','Write','None',4096,'DeleteOnClose').Dispose()}
+            try {[IO.File]::Open($probe,'CreateNew','Write','None').Dispose(); [IO.File]::Delete($probe)}
             catch {throw "无法写入 $dir 。请检查该目录的写入权限。"}
         }
     }

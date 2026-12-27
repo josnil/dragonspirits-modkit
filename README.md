@@ -6,9 +6,13 @@
 
 ## 安装与试玩
 
-1. 退出游戏和工坊，备份自己的 MOD 与存档。从 [Releases](https://github.com/josnil/dragonspirits-modkit/releases) 下载 DragonSpirits-ModKit-1.4.0.zip，完整解压到一个独立目录。
+1. 退出游戏和工坊，备份自己的 MOD 与存档。从 [Releases](https://github.com/josnil/dragonspirits-modkit/releases) 下载 DragonSpirits-ModKit-1.5.0.zip，完整解压到一个独立目录。
 2. 双击 **Setup.cmd**，确认 Steam 游戏路径或选择含 Game.exe 的游戏目录。安装器会检查文件和权限、配置运行环境、安装游戏接口并打开工坊。升级时会保留已有项目和素材。
 3. 以后用游戏目录里的「龙魂MOD工坊.cmd」启动。重启游戏，在有自己队伍且可自由移动时按 F6。启用 MOD 后存档目录独立，全局设置仍共享。卸载游戏接口请先退出游戏，再在项目设置中操作。
+
+## 1.5.0 检查更新
+
+点击左下角「检查更新」查看 GitHub 最新正式版和发布说明。可选启动时每日后台检查，默认关闭。新版安装包下载后校验长度和 SHA-256。确认保存工作并关闭工坊与游戏后，再解压运行 Setup.cmd。1.4.0 及更早版本需要从 Releases 手动升级一次。
 
 ## 1.4.0 自动环境配置
 

@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from functools import lru_cache
 
+VERSION = '1.5.0'
 ROOT = Path(__file__).resolve().parent.parent
 MODS = ROOT / 'Mods'
 KINDS = dict(maps='地图', stories='剧情', dragons='龙魂', skills='技能', talents='天赋', relics='遗物')

@@ -4,6 +4,7 @@ import json
 import os
 import tkinter as tk
 import loader
+import updates
 import bestiary
 import proposals
 import gridtools,contracts
@@ -76,6 +77,7 @@ class Editor(tk.Tk):
         button(top,'＋ 新增',self.add,True)
         button(top,'复制',lambda:self.add(True))
         button(top,'移除',self.remove)
+        self.updates=updates.Updates(self,side)
         self.tree=ttk.Treeview(side,show='tree',selectmode='browse')
         self.tree.column('#0',width=180,minwidth=120)
         scroll=ttk.Scrollbar(side,command=self.tree.yview)

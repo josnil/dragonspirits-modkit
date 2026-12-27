@@ -11,6 +11,7 @@ from pathlib import Path
 import project as ds
 import contracts,rm_import,base64
 import loader
+import updates,io,hashlib
 import ruby_check
 import scripts
 from unittest.mock import patch
@@ -38,6 +39,31 @@ class Tests(unittest.TestCase):
                 with self.assertRaises(ValueError):ds.validate(bad)
         self.p['maps'][0]['rows'][12]='~'*20
         with self.assertRaisesRegex(ValueError,'无法到达'):ds.validate(self.p)
+
+    def test_updates(self):
+        with patch.object(updates,'request',side_effect=OSError('quota')),patch.object(updates,'public_release',return_value='fallback'):
+            self.assertEqual(updates.latest(),'fallback')
+        data=b'example'
+        digest=hashlib.sha256(data).hexdigest()
+        a=dict(name='DragonSpirits-ModKit-1.10.0.zip',size=len(data),state='uploaded',digest='sha256:'+digest)
+        r=dict(tag_name='v1.10.0',assets=[a])
+        with patch.object(updates,'VERSION','1.9.9'):
+            release=updates.parse_release(r)
+            self.assertTrue(release['newer'])
+            self.assertFalse(updates.parse_release(dict(r,tag_name='v1.9.9'))['newer'])
+            self.assertFalse(updates.parse_release(dict(r,tag_name='v1.8.9'))['newer'])
+        for invalid in (dict(r,prerelease=True),dict(r,draft=True),dict(r,tag_name='../abc')):
+            with self.assertRaises(ValueError):updates.parse_release(invalid)
+        self.assertIsNone(updates.parse_release(dict(r,assets=[dict(a,digest=None)]))['asset'])
+        with patch.object(updates,'request',return_value=io.BytesIO(b'changed')):
+            with self.assertRaises(ValueError):updates.download(release['asset'],self.temp)
+        self.assertEqual(list(self.temp.iterdir()),[])
+        with patch.object(updates,'request',return_value=io.BytesIO(data)):
+            out=updates.download(release['asset'],self.temp)
+            self.assertEqual(out.read_bytes(),data)
+            out.write_bytes(b'original')
+            with self.assertRaises(ValueError):updates.download(release['asset'],self.temp)
+            self.assertEqual(out.read_bytes(),b'original')
 
     def test_contracts(self):
         d=self.p['dragons'][0]
