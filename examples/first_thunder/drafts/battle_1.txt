@@ -1,0 +1,33 @@
+# 霆仪的战斗事件。编号经命名空间解析，导入换槽后仍可用。
+if skill && other && (event == "出招前" || event == "出招后")
+  whip = DSMods.resolve("first_thunder:skills:1")
+  spirit = DSMods.resolve("first_thunder:talents:1")
+  data = SceneManager.scene.ds_unit(owner)
+  if event == "出招前"
+    # 进入原作的四倍击退分组，保留霹雳、免疫和减免结算。
+    group = Game_Creature::QUAT_CP_REDUCTION
+    group << whip unless group.include?(whip)
+    data[:first_thunder_cp] = other.cp
+  else
+    previous = data.delete(:first_thunder_cp)
+    broken = previous && previous > 0 && other.cp == 0
+    if skill.id == whip
+      # 表单已经提供攻击一级，此处补敏捷和条件强化。
+      owner.add_buff(5, 1)
+      if broken
+        (1..5).each do |index|
+          owner.add_buff(index, 1, false)
+        end
+      end
+    end
+    # 所有招式均可触发灵雷，每次主动出招只结算一次。
+    if broken && owner.talent?(spirit)
+      owner.talent_popup(spirit)
+      owner.heal(200)
+      owner.restore_cp(0.5)
+      owner.skillscript do
+        subject_gain_sp(15, false)
+      end
+    end
+  end
+end

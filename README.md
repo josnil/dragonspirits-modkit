@@ -10,6 +10,16 @@
 2. 双击 **Setup.cmd**，确认 Steam 游戏路径或选择含 Game.exe 的游戏目录。安装器会检查文件和权限、配置运行环境、安装游戏接口并打开工坊。升级时会保留已有项目和素材。
 3. 以后用游戏目录里的「龙魂MOD工坊.cmd」启动。重启游戏，在有自己队伍且可自由移动时按 F6。启用 MOD 后存档目录独立，全局设置仍共享。卸载游戏接口请先退出游戏，再在项目设置中操作。
 
+## 示例 MOD · 最初之雷「霆仪」
+
+![霆仪](examples/first_thunder/art/d_1.png) ![图鉴卡](examples/first_thunder/art/c_1.png)
+
+金蟒龙的先祖霆仪在无声天阙等候挑战。这个四星雷系龙魂示例展示了选招 AI、契约前后剧情和击退至零 CP 时的技能与天赋联动。
+
+[下载独立示例包](https://github.com/josnil/dragonspirits-modkit/releases/download/first-thunder-v1.0.1/first_thunder-1.0.1.dsmod) · [试玩说明与源码](examples/first_thunder/) · [查看待审代码](examples/first_thunder/drafts/battle_1.txt)
+
+在工坊 2.0.0 的「管理器 → 导入包」安装，无需回潮屿。新装默认停用。完整战斗效果需要在霆仪的事件代码页载入草稿、人工审核后启用，再启用项目并重启游戏。
+
 ## 2.0.0 管理器与战斗 AI
 
 - 在管理器中启停、检查冲突、预览存档路径、导入和导出 .dsmod。代号作为命名空间，支持版本依赖、互斥和跨项目引用。旧版项目继续使用原槽位和存档目录。
